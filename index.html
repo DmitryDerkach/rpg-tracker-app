@@ -4,19 +4,29 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RPG Habit Tracker</title>
+    <!-- 2026: an empty icon, so the browser does not request /favicon.ico (a 404 in the console) -->
+    <link rel="icon" href="data:,">
 </head>
 <body>
     <h1>Мой Персонаж</h1>
-    
+
     <div>
         <p>Уровень: <span id="level-display">1</span></p>
-        <p>Опыт (XP): <span id="xp-display">0</span> / 100</p>
+        <!-- fix 2026: после span был зашит текст " / 100", а код пишет в span "xp / next" целиком —
+             на странице выходило "0 / 100 / 100", на втором уровне "0 / 150 / 100" -->
+        <p>Опыт (XP): <span id="xp-display">0 / 100</span></p>
     </div>
 
     <div style="margin-top: 20px;">
         <button id="btn-good">Сделал полезное дело (+20 XP)</button>
         <button id="btn-bad">Поддался слабости (-10 XP)</button>
     </div>
+
+    <!-- fix 2026: место для сообщений об ошибках (раньше они были видны только в консоли) -->
+    <p id="status-message" role="status" style="color: #b00020;"></p>
+
+    <!-- 2026: страница с объяснением, как проект рос от JS к TypeScript (собирается npm run site) -->
+    <p style="margin-top: 40px;"><a href="./under-the-hood.html">Как это устроено (JS → TypeScript)</a></p>
 
     <script type="module" src="./dist/app.js"></script>
 </body>

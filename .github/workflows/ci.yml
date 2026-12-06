@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # site/build.mjs reads the stages from the git history
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check (strict + no unused locals/parameters)
+        run: npm run typecheck
+
+      - name: Unit tests (builds dist/ first)
+        run: npm test
+
+      - name: Build the site (_site/)
+        run: |
+          out=$(npm run site)
+          echo "$out"
+          grep -qF -- "3 stages from git" <<< "$out" || { echo "::error::site/build.mjs did not find the 3 stages in the git history"; exit 1; }
+          for f in index.html under-the-hood.html dist/app.js dist/api.js dist/character.js dist/ui.js dist/types.js; do
+            [ -s "_site/$f" ] || { echo "::error::_site/$f is missing"; exit 1; }
+          done
+          grep -q '__PAGE_DATA__' _site/under-the-hood.html && { echo "::error::the data placeholder was not replaced"; exit 1; } || true
+
+      - name: Serve the site like `npm start` and fetch the pages
+        run: |
+          node scripts/serve.mjs _site > "$RUNNER_TEMP/serve.log" 2>&1 &
+          for path in /index.html /dist/app.js /under-the-hood.html; do
+            body=$(curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "http://127.0.0.1:5500$path") \
+              || { echo "::error::GET $path failed"; cat "$RUNNER_TEMP/serve.log"; exit 1; }
+            echo "GET $path -> ${#body} bytes"
+          done
+          html=$(curl -fsS http://127.0.0.1:5500/index.html)
+          grep -qF -- '<span id="xp-display">0 / 100</span></p>' <<< "$html" || { echo "::error::index.html: the XP line is wrong"; exit 1; }
+          code=$(curl -s --path-as-is -o /dev/null -w '%{http_code}' 'http://127.0.0.1:5500/../package.json')
+          [ "$code" != "200" ] || { echo "::error::the server serves files outside _site"; exit 1; }
+
+      - name: Nothing generated is tracked by git
+        run: |
+          status=$(git status --porcelain)
+          [ -z "$status" ] || { echo "::error::git status is not clean"; echo "$status"; exit 1; }
+
+  pages:
+    name: Deploy to GitHub Pages
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

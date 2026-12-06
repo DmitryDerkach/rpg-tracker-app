@@ -1,16 +1,23 @@
 {
   "name": "rpg-tracker-app",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "RPG Habit Tracker: a learning project - from vanilla JavaScript to TypeScript (XP, levels, localStorage as a fake server)",
+  "type": "module",
+  "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "tsc"
+    "build": "tsc",
+    "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "site": "npm run build && node site/build.mjs",
+    "start": "npm run site && node scripts/serve.mjs _site"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": ["typescript", "javascript", "learning", "gamification"],
+  "author": "Dmitry Derkach",
   "license": "ISC",
+  "engines": {
+    "node": ">=22"
+  },
   "devDependencies": {
-    "typescript": "^5.9.3"
+    "typescript": "5.9.3"
   }
 }

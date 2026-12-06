@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPG Habit Tracker under the hood</title>
+<meta name="description" content="A learning project of March 2026: a character that levels up for good deeds, built in three stages from vanilla JavaScript to TypeScript. Every stage as it was committed, what tsc leaves for the browser, and the 2026 fixes.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317142E'/%3E%3Cpath d='M16 5l3.2 6.6 7.3 1-5.3 5.1 1.3 7.2L16 21.5l-6.5 3.4 1.3-7.2-5.3-5.1 7.3-1z' fill='%23F4C95D'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Rubik:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark; /* dark scrollbars and form controls */
+    --bg: #17142E;
+    --bg-2: #1D1940;
+    --panel: #241F4A;
+    --panel-2: #2C2658;
+    --rule: #3A3370;
+    --ink: #EDE9FF;
+    --ink-soft: #B3ACDA;
+    --ink-dim: #847DB0;
+    --gold: #F4C95D;
+    --gold-deep: #C99A2E;
+    --good: #6BD4A0; --good-w: rgba(107, 212, 160, .14);
+    --bad: #FF7A85;  --bad-w: rgba(255, 122, 133, .14);
+    --violet: #9D8CFF;
+    --code-bg: #120F26;
+    --pixel: "Press Start 2P", ui-monospace, monospace;
+    --sans: "Rubik", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--sans); }  a { color: var(--gold); }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+  code { font: .86em var(--mono); background: rgba(157, 140, 255, .14); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .hero-grid > *, .path > *, .pair > *, .flow > *, .fixes > * { min-width: 0; }
+
+  /* hero */
+  header.hero { padding: 48px 0 40px; background:
+      radial-gradient(1200px 400px at 85% -10%, rgba(157, 140, 255, .22), transparent 60%),
+      radial-gradient(800px 300px at 0% 0%, rgba(244, 201, 93, .10), transparent 60%); }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 40px; align-items: center; }
+  .kicker { font: 10px/1.8 var(--pixel); letter-spacing: .06em; color: var(--gold); margin: 0 0 16px; text-transform: uppercase; }
+  h1 { font: 700 clamp(38px, 5.6vw, 64px)/1.03 var(--sans); margin: 0 0 18px; letter-spacing: -.02em; }
+  h1 span { color: var(--gold); }
+  .hero p { font-size: 19px; color: var(--ink-soft); max-width: 34em; margin: 0 0 12px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+  .btn { display: inline-block; font: 500 16px var(--sans); text-decoration: none; padding: 10px 16px; border-radius: 8px;
+    border: 2px solid var(--rule); color: var(--ink); background: transparent; cursor: pointer; }
+  .btn:hover { border-color: var(--violet); }
+  .btn.primary { background: var(--gold); border-color: var(--gold); color: #231A05; }
+
+  /* the character card (runs the real dist/character.js) */
+  .hud { background: linear-gradient(180deg, var(--panel-2), var(--panel)); border: 2px solid var(--rule); border-radius: 16px;
+    padding: 22px; box-shadow: 0 0 0 6px rgba(36, 31, 74, .5), 0 20px 50px rgba(0, 0, 0, .35); }
+  .hud .who { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .avatar { width: 56px; height: 56px; border-radius: 12px; background: var(--bg); display: grid; place-items: center; flex: none; }
+  .hud .name { font-weight: 700; font-size: 18px; }
+  .hud .lvl { font: 11px var(--pixel); color: var(--gold); margin-top: 6px; }
+  .bar { height: 18px; background: var(--code-bg); border-radius: 9px; overflow: hidden; border: 1px solid var(--rule); }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold-deep), var(--gold));
+    transition: width .35s ease; }
+  .xpline { display: flex; justify-content: space-between; font: 13px var(--mono); color: var(--ink-soft); margin: 8px 0 16px; }
+  .hud .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .act { font: 500 15px var(--sans); padding: 10px; border-radius: 8px; cursor: pointer; border: 1px solid; }
+  .act.good { color: var(--good); background: var(--good-w); border-color: var(--good); }
+  .act.bad { color: var(--bad); background: var(--bad-w); border-color: var(--bad); }
+  .act.big { grid-column: 1 / -1; color: var(--violet); background: rgba(157, 140, 255, .12); border-color: var(--violet); }
+  .hud .note { font-size: 13px; color: var(--ink-dim); margin: 12px 0 0; }
+  .levelup { font: 10px var(--pixel); color: var(--gold); min-height: 1.6em; margin: 10px 0 0; }
+
+  section { padding: 50px 0; border-top: 1px solid var(--rule); }
+  h2 { font: 700 clamp(28px, 4vw, 42px)/1.08 var(--sans); margin: 0 0 10px; letter-spacing: -.01em; }
+  h2 .px { font: 12px var(--pixel); color: var(--gold); display: block; margin-bottom: 12px; letter-spacing: .04em; }
+  h3 { margin: 0 0 6px; font-size: 18px; }
+  .lede { color: var(--ink-soft); max-width: 58em; margin: 0 0 26px; }
+  .note { font-size: 15px; color: var(--ink-soft); }
+
+  /* the path */
+  .path { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .step { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; position: relative; }
+  .step .time { font: 12px var(--mono); color: var(--ink-dim); }
+  .step .num { font: 10px var(--pixel); color: var(--gold); margin-bottom: 10px; display: block; }
+  .step ul { margin: 8px 0 0; padding-left: 18px; color: var(--ink-soft); font-size: 15px; }
+  .step.now { border-color: var(--violet); }
+  .step.now .num { color: var(--violet); }
+
+  /* tabs and code */
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .tabs button { font: 500 14px var(--sans); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--rule); background: var(--panel);
+    color: var(--ink); cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--gold); color: #231A05; border-color: var(--gold); }
+  .tabs.files button { font: 13px var(--mono); padding: 6px 10px; }
+  .tabs.files button[aria-selected="true"] { background: var(--violet); border-color: var(--violet); color: #120F26; }
+  .stage-head { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: baseline; margin: 6px 0 12px; }
+  .stage-head .meta { font: 13px var(--mono); color: var(--ink-dim); }
+  .teach { margin: 0 0 16px; padding-left: 20px; color: var(--ink-soft); }
+  .teach li { margin: 2px 0; }
+  pre.code { background: var(--code-bg); border: 1px solid var(--rule); border-radius: 12px; margin: 0; padding: 14px 0; overflow: auto;
+    font: 13px/1.55 var(--mono); tab-size: 4; max-height: 560px; scrollbar-color: var(--rule) var(--code-bg); }
+  pre.code .ln { display: block; padding: 0 16px 0 0; white-space: pre; min-width: max-content; }
+  pre.code .ln::before { content: attr(data-n); display: inline-block; width: 3.2em; padding-right: 1em; text-align: right;
+    color: #514A82; user-select: none; }
+  pre.code .ln.add { background: var(--good-w); box-shadow: inset 3px 0 0 var(--good); }
+  pre.code .ln.del { background: var(--bad-w); box-shadow: inset 3px 0 0 var(--bad); }
+  .c { color: #7F78B0; font-style: italic; }
+  .s { color: #A8E6B0; }
+  .k { color: #C9A7FF; }
+  .t { color: #7FD3FF; }
+  .n { color: var(--gold); }
+  .stat { font: 12.5px/1.5 var(--mono); color: var(--ink-dim); white-space: pre-wrap; margin: 10px 0 0; overflow-wrap: anywhere; }
+
+  /* one click */
+  .flow { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; counter-reset: f; }
+  .flow > div { background: var(--panel); border: 1px solid var(--rule); padding: 14px; margin-left: -1px; }
+  .flow > div:first-child { border-radius: 12px 0 0 12px; margin-left: 0; }
+  .flow > div:last-child { border-radius: 0 12px 12px 0; }
+  .flow > div::before { counter-increment: f; content: counter(f); font: 10px var(--pixel); color: var(--gold); display: block; margin-bottom: 8px; }
+  .flow .who { font: 600 12px var(--mono); color: var(--violet); display: block; margin-bottom: 4px; overflow-wrap: anywhere; }
+  .flow .wait { display: inline-block; margin-top: 6px; font: 12px var(--mono); color: var(--gold); }
+  .flow p { margin: 0; font-size: 14.5px; color: var(--ink-soft); }
+
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  .label { font: 600 13px var(--mono); margin: 0 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .tag { padding: 2px 8px; border-radius: 20px; font-size: 12px; border: 1px solid; font-weight: 500; }
+  .tag.me { color: var(--gold); border-color: var(--gold); background: rgba(244, 201, 93, .1); }
+  .tag.gen { color: var(--violet); border-color: var(--violet); background: rgba(157, 140, 255, .12); }
+  .tag.y26 { color: var(--good); border-color: var(--good); background: var(--good-w); }
+
+  .fixes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .fix { background: var(--panel); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; }
+  .fix .was { color: var(--bad); font: 13px var(--mono); overflow-wrap: anywhere; }
+  .fix .now { color: var(--good); font: 13px var(--mono); overflow-wrap: anywhere; }
+  .fix p { margin: 6px 0; font-size: 15px; color: var(--ink-soft); }
+
+  footer { padding: 30px 0 50px; border-top: 1px solid var(--rule); color: var(--ink-dim); font-size: 15px; }
+  .missing { color: var(--bad); }
+
+  /* no ligatures: `>=` and `=>` must look like what is typed, not like ⩾ and ⇒.
+     Last in the sheet: the `font:` shorthand above resets font-variant-ligatures to normal. */
+  code, pre.code, .stat, .fix .was, .fix .now, .flow .who, .xpline, .stage-head .meta, .step .time {
+    font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+  @media (max-width: 980px) {
+    .path { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .flow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .flow > div { margin: 0; border-radius: 12px !important; }
+  }
+  @media (max-width: 760px) {
+    .hero-grid, .pair, .fixes, .path { grid-template-columns: minmax(0, 1fr); }
+    .flow { grid-template-columns: minmax(0, 1fr); }
+    pre.code { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="kicker">rpg-tracker-app · 11 March 2026 · a learning project</p>
+      <h1>RPG Habit Tracker, <span>under the hood</span></h1>
+      <p>A character gets <b>+20 XP</b> for a good deed and loses <b>10 XP</b> for a weakness; every level costs 1.5 times
+        more than the one before. A tiny app with one job: to learn how real JavaScript and TypeScript projects are written,
+        coming from Java.</p>
+      <p>It was built in one morning in three stages — vanilla JS, then modules and async code, then a move to
+        TypeScript. Below is every stage <b>as it was committed</b> (taken from the git history when this page was
+        built), what TypeScript leaves for the browser, and what was fixed in 2026.</p>
+      <div class="links">
+        <a class="btn primary" href="./index.html">Open the tracker</a>
+        <a class="btn" href="https://github.com/DmitryDerkach/rpg-tracker-app">Source code</a>
+        <a class="btn" href="https://github.com/DmitryDerkach/rpg-tracker-qa">Its Playwright tests</a>
+      </div>
+    </div>
+    <div class="hud" aria-label="A character driven by the real dist/character.js">
+      <div class="who">
+        <div class="avatar" aria-hidden="true">
+          <svg width="36" height="36" viewBox="0 0 12 12" shape-rendering="crispEdges">
+            <rect x="4" y="1" width="4" height="4" fill="#F4C95D"/><rect x="5" y="2" width="1" height="1" fill="#17142E"/>
+            <rect x="7" y="2" width="1" height="1" fill="#17142E"/><rect x="3" y="5" width="6" height="4" fill="#9D8CFF"/>
+            <rect x="2" y="6" width="1" height="2" fill="#F4C95D"/><rect x="9" y="6" width="1" height="2" fill="#F4C95D"/>
+            <rect x="4" y="9" width="1" height="2" fill="#EDE9FF"/><rect x="7" y="9" width="1" height="2" fill="#EDE9FF"/>
+          </svg>
+        </div>
+        <div><div class="name">Тестировщик</div><div class="lvl" id="d-level">LEVEL 1</div></div>
+      </div>
+      <div class="bar" role="progressbar" aria-label="XP" aria-valuemin="0" id="d-bar"><i id="d-fill"></i></div>
+      <div class="xpline"><span>XP</span><span id="d-xp">0 / 100</span></div>
+      <div class="acts">
+        <button class="act good" id="d-good" type="button">+20 XP</button>
+        <button class="act bad" id="d-bad" type="button">−10 XP</button>
+        <button class="act big" id="d-big" type="button">+400 XP at once</button>
+      </div>
+      <p class="levelup" id="d-levelup" aria-live="polite"></p>
+      <p class="note">This card imports the same <code>dist/character.js</code> the tracker uses (compiled from
+        <code>src/character.ts</code>). Nothing is saved here.</p>
+    </div>
+  </div>
+</header>
+
+<main>
+<section>
+  <div class="wrap">
+    <h2><span class="px">THE PATH</span>Three stages in one morning</h2>
+    <p class="lede">Each stage is one commit. The times are the real commit times — the whole project took about
+      two and a half hours, the same pace as the plan of the learning chat it came from.</p>
+    <div class="path" id="path"></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="px">THE CODE</span>Every stage as it was committed</h2>
+    <p class="lede">Pick a stage, then a file. The code below is the content of that commit, unchanged — including the
+      bugs that the 2026 clean-up fixed (see the last section).</p>
+    <div class="tabs" role="tablist" aria-label="Stages" id="stage-tabs"></div>
+    <div class="stage-head" id="stage-head"></div>
+    <ul class="teach" id="stage-teach"></ul>
+    <div class="tabs files" role="tablist" aria-label="Files" id="file-tabs"></div>
+    <pre class="code" id="stage-code" tabindex="0"></pre>
+    <p class="stat" id="stage-stat"></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="px">ONE CLICK</span>What happens when you press “+20 XP”</h2>
+    <p class="lede">Stage 2 split the app into three classes with one job each: <code>Character</code> knows the rules,
+      <code>UIManager</code> knows the page, <code>ApiService</code> pretends to be a server. <code>app.ts</code> wires
+      them together.</p>
+    <div class="flow">
+      <div><span class="who">ui.btnGood</span><p>The click listener (set up by <code>setupEventListeners</code> only after the character is loaded).</p></div>
+      <div><span class="who">myHero.addExperience(20)</span><p>The rules: add XP; while it is enough, level up and carry the rest over.</p></div>
+      <div><span class="who">ui.updateStats(stats)</span><p>The page shows the new level and XP at once — an “optimistic UI”.</p></div>
+      <div><span class="who">ui.setLoading(true)</span><p>Both buttons are disabled, “+20” says “Сохраняю...”.</p></div>
+      <div><span class="who">ApiService.saveCharacter</span><p>A Promise; <code>setTimeout</code> fakes the network, then <code>localStorage.setItem</code>.</p><span class="wait">⏱ 500 ms</span></div>
+      <div><span class="who">finally → setLoading(false)</span><p>On an error: back to the last saved stats and a message on the page (2026).</p></div>
+    </div>
+    <p class="note">On start, <code>ApiService.getCharacter()</code> waits 1000 ms, reads the JSON from localStorage and
+      checks its shape; <code>await</code> pauses <code>initApplication</code> until the Promise settles.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="px">JS → TS</span>The same class, before and after TypeScript</h2>
+    <p class="lede"><code>Character</code> of stage 2 (JavaScript) next to stage 3 (TypeScript). Green lines are new in
+      stage 3: typed fields, typed parameters and return types, and an import of the <code>CharacterStats</code>
+      interface. The logic did not change at all.</p>
+    <div class="pair">
+      <div><p class="label"><span class="tag me">written, stage 2</span> src/character.js</p><pre class="code" id="js-code" tabindex="0"></pre></div>
+      <div><p class="label"><span class="tag me">written, stage 3</span> src/character.ts</p><pre class="code" id="ts-code" tabindex="0"></pre></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="px">TSC</span>What TypeScript leaves for the browser</h2>
+    <p class="lede">The browser cannot run TypeScript. <code>npm run build</code> calls <code>tsc</code>, which checks
+      the types and writes plain JavaScript to <code>dist/</code> — <code>index.html</code> loads
+      <code>dist/app.js</code>. Types exist only at compile time: <code>types.ts</code> becomes an empty module, and the
+      types vanish from <code>character.js</code> (the 2026 versions, as built for this page).</p>
+    <div class="tabs" role="tablist" aria-label="Compiled files" id="tsc-tabs"></div>
+    <div class="pair">
+      <div><p class="label"><span class="tag me">written</span> <span id="tsc-src-name"></span></p><pre class="code" id="tsc-src" tabindex="0"></pre></div>
+      <div><p class="label"><span class="tag gen">generated by tsc</span> <span id="tsc-out-name"></span></p><pre class="code" id="tsc-out" tabindex="0"></pre></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2><span class="px">2026</span>What the clean-up fixed</h2>
+    <p class="lede">Found by running the app in a browser and by new unit tests (<code>npm test</code>). Every fix is
+      marked <code>fix 2026</code> in the code; the stages above still show the original.</p>
+    <div class="fixes">
+      <div class="fix"><h3>“0 / 100 / 100” on the page</h3><p class="was">&lt;span id="xp-display"&gt;0&lt;/span&gt; / 100</p>
+        <p>The code writes “xp / next” into the span, and the HTML had “ / 100” typed after it — on level 2 the page said “0 / 150 / 100”.</p>
+        <p class="now">&lt;span id="xp-display"&gt;0 / 100&lt;/span&gt;</p></div>
+      <div class="fix"><h3>Every tenth save was lost</h3><p class="was">if (Math.random() &lt; 0.1) throw …</p>
+        <p>A fake server error from stage 2 (to practise try/catch). The page showed the new XP, the storage kept the old one, a reload lost it — silently, because stage 3 dropped the <code>alert</code>.</p>
+        <p class="now">removed; a real storage error → back to the saved stats + a message</p></div>
+      <div class="fix"><h3>A broken save froze the buttons</h3><p class="was">localStorage = "{}" → level.toString() of undefined</p>
+        <p>The character was never created, so no click listeners: the buttons looked active and did nothing. <code>as CharacterStats</code> only promises a type, it checks nothing.</p>
+        <p class="now">isCharacterStats() type guard; a new character + a message</p></div>
+      <div class="fix"><h3>One level per call at most</h3><p class="was">if (this.xp &gt;= this.xpToNextLevel)</p>
+        <p>+400 XP on level 1 gave level 2 with “300 / 150”. Unreachable with the +20 button, but a bug in the rules — try “+400 XP at once” above.</p>
+        <p class="now">while (this.xp &gt;= this.xpToNextLevel)</p></div>
+      <div class="fix"><h3>Interfaces declared twice</h3><p class="was">CharacterStats, ApiResponse × 2 in types.ts</p>
+        <p>A copy-paste: TypeScript merges interfaces with the same name, so it compiled. <code>LevelUpRules</code> was declared “to get rid of magic numbers” but never used.</p>
+        <p class="now">one copy; DEFAULT_RULES = { baseXp: 100, multiplier: 1.5 }</p></div>
+      <div class="fix"><h3>Build output in git</h3><p class="was">dist/*.js committed</p>
+        <p><code>dist/</code> is generated by <code>tsc</code>. Now it is built by <code>npm test</code>, <code>npm start</code> and by CI for this page; 23 unit tests run on every push.</p>
+        <p class="now">dist/ and _site/ in .gitignore</p></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Built from <span id="built-from"></span>. The tracker runs entirely in your browser; its data stays in localStorage.
+    Source: <a href="https://github.com/DmitryDerkach/rpg-tracker-app">DmitryDerkach/rpg-tracker-app</a> ·
+    end-to-end tests: <a href="https://github.com/DmitryDerkach/rpg-tracker-qa">rpg-tracker-qa</a>.
+  </div>
+</footer>
+
+<script>window.PAGE_DATA = __PAGE_DATA__;</script>
+<script type="module">
+import { Character } from './dist/character.js';
+
+const D = window.PAGE_DATA;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// ---- syntax highlighting, one pass (so a later rule never matches inside an inserted <span>)
+const KW = new Set(('import export from class constructor this new return if else while for const let var function async await ' +
+  'try catch finally throw static typeof extends implements interface type void null true false undefined as public private').split(' '));
+const TY = new Set('number string boolean unknown any Promise Record HTMLSpanElement HTMLButtonElement HTMLParagraphElement'.split(' '));
+const TOKEN = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\b(\d+(?:\.\d+)?)\b|([A-Za-z_$][\w$]*)/g;
+function highlight(code) {
+  let out = '', last = 0;
+  for (const m of code.matchAll(TOKEN)) {
+    out += esc(code.slice(last, m.index));
+    const [all, com, str, num, word] = m;
+    if (com) out += `<span class="c">${esc(com)}</span>`;
+    else if (str) out += `<span class="s">${esc(str)}</span>`;
+    else if (num) out += `<span class="n">${num}</span>`;
+    else if (KW.has(word)) out += `<span class="k">${word}</span>`;
+    else if (TY.has(word)) out += `<span class="t">${word}</span>`;
+    else out += esc(all);
+    last = m.index + all.length;
+  }
+  return out + esc(code.slice(last));
+}
+// a comment that spans lines must be closed and reopened on every line
+function toLines(code) {
+  const html = highlight(code.replace(/\n$/, ''));
+  const lines = html.split('\n');
+  let open = null;
+  return lines.map((l) => {
+    const line = (open ? open : '') + l;
+    const opens = (line.match(/<span class="[a-z]">/g) || []).length, closes = (line.match(/<\/span>/g) || []).length;
+    if (opens > closes) { open = line.match(/<span class="[a-z]">(?![\s\S]*<span)/)[0]; return line + '</span>'; }
+    open = null; return line;
+  });
+}
+function render(pre, code, marks) {
+  pre.innerHTML = toLines(code).map((l, i) =>
+    `<span class="ln${marks && marks[i] ? ' ' + marks[i] : ''}" data-n="${i + 1}">${l || ' '}</span>`).join('');
+}
+
+// ---- line diff (LCS), whitespace-insensitive: marks the lines of `b` that are not in `a`
+function addedLines(a, b) {
+  const A = a.replace(/\n$/, '').split('\n').map((s) => s.trim()), B = b.replace(/\n$/, '').split('\n').map((s) => s.trim());
+  const L = Array.from({ length: A.length + 1 }, () => new Array(B.length + 1).fill(0));
+  for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--)
+    L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const marks = new Array(B.length).fill('');
+  let i = 0, j = 0;
+  while (j < B.length) {
+    if (i < A.length && A[i] === B[j]) { i++; j++; }
+    else if (i < A.length && L[i + 1][j] >= L[i][j + 1]) i++;
+    else { if (B[j] !== '') marks[j] = 'add'; j++; }
+  }
+  return marks;
+}
+
+function tabs(container, items, onSelect) {
+  container.innerHTML = '';
+  items.forEach((item, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = item.label;
+    b.addEventListener('click', () => {
+      container.querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', 'false'));
+      b.setAttribute('aria-selected', 'true'); onSelect(item, idx);
+    });
+    container.appendChild(b);
+  });
+  container.querySelector('button')?.click();
+}
+
+// ---- the character card: the real compiled Character
+const hero = new Character('Тестировщик');
+function draw(prevLevel) {
+  const s = hero.getStats();
+  $('d-level').textContent = 'LEVEL ' + s.level;
+  $('d-xp').textContent = `${s.xp} / ${s.xpToNextLevel}`;
+  $('d-fill').style.width = Math.min(100, (s.xp / s.xpToNextLevel) * 100) + '%';
+  $('d-bar').setAttribute('aria-valuemax', s.xpToNextLevel); $('d-bar').setAttribute('aria-valuenow', s.xp);
+  if (prevLevel !== undefined && s.level > prevLevel)
+    $('d-levelup').textContent = s.level - prevLevel > 1 ? `LEVEL UP ×${s.level - prevLevel}!` : 'LEVEL UP!';
+  else if (prevLevel !== undefined) $('d-levelup').textContent = '';
+}
+const act = (fn) => () => { const before = hero.level; fn(); draw(before); };
+$('d-good').addEventListener('click', act(() => hero.addExperience(20)));
+$('d-bad').addEventListener('click', act(() => hero.removeExperience(10)));
+$('d-big').addEventListener('click', act(() => hero.addExperience(400)));
+draw();
+
+// ---- the path and the stages
+const TEACH = {
+  stage1: ['<code>npm init</code>, an ES module (<code>&lt;script type="module"&gt;</code>, <code>import</code>/<code>export</code>)',
+    'a class with a constructor and methods — <code>Character</code>; <code>this</code>',
+    'the DOM: <code>getElementById</code>, <code>textContent</code>, <code>addEventListener</code>',
+    'XP and levels: the rest carries over, each level costs ×1.5'],
+  stage2: ['split by responsibility: <code>ApiService</code> (data), <code>UIManager</code> (page), <code>app.js</code> (wiring)',
+    'a fake server: <code>localStorage</code> + <code>JSON</code>, a delay with <code>setTimeout</code>',
+    '<code>Promise</code>, <code>resolve</code>/<code>reject</code>, <code>async</code>/<code>await</code>, <code>try/catch/finally</code>',
+    'loading state (disabled buttons), an optimistic UI, a 10% fake error to practise error handling'],
+  stage3: ['<code>tsconfig.json</code>: <code>strict</code>, <code>rootDir</code> → <code>outDir</code>, <code>allowJs</code> for a gradual move',
+    'interfaces as DTOs (<code>CharacterStats</code>), a generic <code>ApiResponse&lt;T&gt;</code> “like Response&lt;T&gt; in Java”',
+    'typed fields, parameters, return types; <code>as HTMLButtonElement</code>; <code>catch (error: any)</code>',
+    'imports still end with <code>.js</code> — they point at what <code>tsc</code> will write'],
+};
+const H = D.history;
+const pathEl = $('path');
+if (H.available) {
+  for (const st of H.stages) {
+    if (st.missing) continue;
+    pathEl.insertAdjacentHTML('beforeend', `<div class="step"><span class="num">${st.title.split(' — ')[0].toUpperCase()}</span>
+      <h3>${esc(st.title.split(' — ')[1])}</h3><div class="time">${esc(st.short)} · ${esc(st.date)}</div>
+      <ul>${TEACH[st.id].slice(0, 2).map((t) => `<li>${t}</li>`).join('')}</ul></div>`);
+  }
+}
+pathEl.insertAdjacentHTML('beforeend', `<div class="step now"><span class="num">2026</span><h3>Clean-up</h3>
+  <div class="time">December 2026</div><ul><li>5 bugs fixed, <code>dist/</code> out of git</li><li>23 unit tests, CI, this page</li></ul></div>`);
+
+const stages = H.available ? H.stages.filter((s) => !s.missing) : [];
+if (!stages.length) {
+  $('stage-head').innerHTML = '<span class="missing">The git history was not available when this page was built.</span>';
+} else {
+  tabs($('stage-tabs'), stages.map((s) => ({ label: s.title.split(' — ')[0], s })), ({ s }) => {
+    $('stage-head').innerHTML = `<h3>${esc(s.title)}</h3><span class="meta">commit ${esc(s.short)} · ${esc(s.date)} · “${esc(s.subject)}”</span>`;
+    $('stage-teach').innerHTML = TEACH[s.id].map((t) => `<li>${t}</li>`).join('');
+    $('stage-stat').textContent = s.stat;
+    tabs($('file-tabs'), s.files.map((f) => ({ label: f.path, f })), ({ f }) => render($('stage-code'), f.code));
+  });
+}
+
+// ---- JS vs TS
+const s2 = stages.find((s) => s.id === 'stage2'), s3 = stages.find((s) => s.id === 'stage3');
+if (s2 && s3) {
+  const js = s2.files.find((f) => f.path === 'src/character.js').code, ts = s3.files.find((f) => f.path === 'src/character.ts').code;
+  render($('js-code'), js);
+  render($('ts-code'), ts, addedLines(js, ts));
+}
+
+// ---- tsc
+tabs($('tsc-tabs'), D.now.src.map((f, i) => ({ label: f.path.replace('src/', ''), src: f, out: D.now.dist[i] })), ({ src, out }) => {
+  $('tsc-src-name').textContent = src.path; $('tsc-out-name').textContent = out.path;
+  render($('tsc-src'), src.code); render($('tsc-out'), out.code);
+});
+
+$('built-from').textContent = H.available && H.commits.length
+  ? `the git history (${H.commits.length} commits, the last: ${H.commits[H.commits.length - 1].short})` : 'the working copy';
+</script>
+</body>
+</html>

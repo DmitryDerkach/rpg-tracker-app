@@ -1,7 +1,13 @@
 // src/character.ts
 
+/* Описание (2026): модель персонажа — уровень, опыт и сколько опыта нужно до следующего уровня.
+   Чистая логика без DOM и localStorage, поэтому её легко проверять юнит-тестами (test/character.test.mjs). */
+
 // Импортируем наш интерфейс
-import { CharacterStats } from './types.js'; // Важно: в импортах мы всё равно пишем .js!
+import { CharacterStats, LevelUpRules } from './types.js'; // Важно: в импортах мы всё равно пишем .js!
+
+// 2026: правила из LevelUpRules вместо чисел 100 и 1.5 прямо в коде (интерфейс был объявлен, но не использовался)
+export const DEFAULT_RULES: LevelUpRules = { baseXp: 100, multiplier: 1.5 };
 
 export class Character {
     // Явно указываем типы полей класса
@@ -9,11 +15,13 @@ export class Character {
     level: number;
     xp: number;
     xpToNextLevel: number;
+    rules: LevelUpRules;
 
     // В конструкторе указываем, что savedData может быть либо типа CharacterStats, либо null
-    constructor(name: string, savedData: CharacterStats | null = null) {
+    constructor(name: string, savedData: CharacterStats | null = null, rules: LevelUpRules = DEFAULT_RULES) {
         this.name = name;
-        
+        this.rules = rules;
+
         if (savedData) {
             this.level = savedData.level;
             this.xp = savedData.xp;
@@ -21,17 +29,19 @@ export class Character {
         } else {
             this.level = 1;
             this.xp = 0;
-            this.xpToNextLevel = 100;
+            this.xpToNextLevel = rules.baseXp;
         }
     }
 
     // Указываем тип принимаемого параметра (points: number) и тип возвращаемого значения (void)
     addExperience(points: number): void {
         this.xp += points;
-        if (this.xp >= this.xpToNextLevel) {
+        // fix 2026: было `if` — за один вызов поднимался максимум один уровень (400 XP с уровня 1 → уровень 2 и «300 / 150»).
+        // `while` переносит остаток, пока его хватает на следующий уровень.
+        while (this.xp >= this.xpToNextLevel) {
             this.level += 1;
             this.xp -= this.xpToNextLevel;
-            this.xpToNextLevel = Math.floor(this.xpToNextLevel * 1.5);
+            this.xpToNextLevel = Math.floor(this.xpToNextLevel * this.rules.multiplier);
         }
     }
 
