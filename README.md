@@ -11,10 +11,11 @@ A tiny app with a different real goal: to learn **how real JavaScript and TypeSc
 from Java, before writing end-to-end tests for it with Playwright.
 
 It was built on **11 March 2026, in one morning, in three stages** — one commit each — following a step-by-step
-learning plan: vanilla JS → modules and async code → a move to TypeScript. The fourth stage, the Playwright tests,
-lives in its own repository: **[rpg-tracker-qa](https://github.com/DmitryDerkach/rpg-tracker-qa)** (the app and its
-tests are kept apart on purpose, like in a real team). In December 2026 the project got a clean-up: five bugs fixed,
-unit tests, CI and a page on GitHub Pages.
+learning plan: vanilla JS → modules and async code → a move to TypeScript. The fourth stage of the plan, a first
+Playwright test, was written the same afternoon in a separate repository; it checked only the text inside the XP span
+and the screen right after a click, so it missed both visible bugs fixed below, and in December 2026 it was dropped.
+The end-to-end tests will live in this repository (`e2e/`). In December 2026 the project got a clean-up: five bugs
+fixed, unit tests, CI and a page on GitHub Pages.
 
 ## Two ways to see it work
 
@@ -165,9 +166,6 @@ Example of `npm test` (the end):
 **Why a server?** `index.html` loads an ES module, and browsers do not load modules from `file://` pages (a CORS
 error in the console, the buttons do nothing). Any static server works — `scripts/serve.mjs`, the *Live Server*
 extension of VS Code (used in 2026, port 5500 as well), `python -m http.server` — as long as `npm run build` ran first.
-
-**The end-to-end tests** in [rpg-tracker-qa](https://github.com/DmitryDerkach/rpg-tracker-qa) open
-`http://127.0.0.1:5500/index.html`: start the tracker with `npm start` and run them from that repository.
 
 **Start over:** the progress is the key `rpg_character_data` in the localStorage of the page — clear the site data
 in the browser, or run `localStorage.clear()` in the console.

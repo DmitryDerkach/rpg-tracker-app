@@ -1,7 +1,7 @@
 // scripts/serve.mjs
 // 2026: a tiny static web server without dependencies (instead of the Live Server extension of VS Code).
-// Usage: node scripts/serve.mjs [folder]   (default folder: _site, port: $PORT or 5500 - the port of Live Server,
-// which the Playwright test in rpg-tracker-qa opens: http://127.0.0.1:5500/index.html)
+// Usage: node scripts/serve.mjs [folder]   (default folder: _site, port: $PORT or 5500 - the port of the Live Server
+// extension that the project used in March 2026)
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';

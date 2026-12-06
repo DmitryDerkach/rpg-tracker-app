@@ -1,7 +1,8 @@
 // test/fakes.mjs
 // 2026: minimal stand-ins for the browser APIs the app uses (localStorage and a few DOM elements),
 // so the compiled code in dist/ runs under Node's built-in test runner without jsdom or a browser.
-// The real page in a real browser is tested by the Playwright project rpg-tracker-qa.
+// The real page in a real browser is checked by CI (the site is served and fetched); end-to-end browser tests are
+// planned in this repository (e2e/).
 
 export class FakeStorage {
     constructor(initial = {}) {
