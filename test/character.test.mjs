@@ -2,7 +2,7 @@
 // 2026: unit tests of the game rules (dist/character.js, built from src/character.ts by `npm test`).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Character, DEFAULT_RULES } from '../dist/character.js';
+import { Character, DEFAULT_RULES, xpNeededAt } from '../dist/character.js';
 
 test('a new character starts at level 1 with 0 / 100 XP', () => {
     const hero = new Character('Tester');
@@ -56,4 +56,19 @@ test('getStats returns a copy: changing it does not change the character', () =>
     const stats = hero.getStats();
     stats.xp = 999;
     assert.equal(hero.getStats().xp, 0);
+});
+
+// Stage 4: what the way from a level to the next costs - the same chain addExperience walks, so a death takes the
+// character back to exactly the price it paid on the way up.
+test('xpNeededAt: 100, 150, 225, 337, 505, 757 - each step is 1.5 times the one before, rounded down', () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map((level) => xpNeededAt(level)), [100, 150, 225, 337, 505, 757]);
+});
+
+test('xpNeededAt agrees with what a character really meets on the way up, and takes other rules', () => {
+    const hero = new Character('Tester');
+    for (let level = 1; level <= 8; level++) {
+        assert.equal(hero.getStats().xpToNextLevel, xpNeededAt(level), `level ${level}`);
+        hero.addExperience(hero.getStats().xpToNextLevel);
+    }
+    assert.equal(xpNeededAt(3, { baseXp: 10, multiplier: 2 }), 40);
 });

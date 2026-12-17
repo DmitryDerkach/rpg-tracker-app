@@ -17,3 +17,8 @@ _site/
 .DS_Store
 Thumbs.db
 .playwright-mcp/
+
+# Stage 4: the end-to-end tests (e2e/) have their own node_modules and write their results next to themselves
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/

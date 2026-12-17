@@ -9,6 +9,15 @@ import { CharacterStats, LevelUpRules } from './types.js'; // Важно: в и�
 // 2026: правила из LevelUpRules вместо чисел 100 и 1.5 прямо в коде (интерфейс был объявлен, но не использовался)
 export const DEFAULT_RULES: LevelUpRules = { baseXp: 100, multiplier: 1.5 };
 
+// Stage 4: how much XP the way from `level` to the next one costs. It is the same chain addExperience walks
+// (each step is the previous one times the multiplier, rounded down), so after a death the character gets exactly
+// the cost it would have had on the way up.
+export function xpNeededAt(level: number, rules: LevelUpRules = DEFAULT_RULES): number {
+    let needed = rules.baseXp;
+    for (let l = 1; l < level; l++) needed = Math.floor(needed * rules.multiplier);
+    return needed;
+}
+
 export class Character {
     // Явно указываем типы полей класса
     name: string;

@@ -16,6 +16,9 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const read = (path) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
 
 // The stages are found by the commit message: the hashes change if the history is ever rewritten.
+// Stages 1-3 have an exact `subject`. Stage 4 is found by the start of the message (`subjectPrefix`): it was merged as a
+// squash commit, and GitHub adds " (#N)" to the title of those. The last commit with that prefix is taken, because
+// the files of the stage are read from it.
 const STAGES = [
     { id: 'stage1', subject: 'initial commit', title: 'Stage 1 — vanilla JavaScript',
       files: ['index.html', 'src/character.js', 'src/app.js'] },
@@ -23,6 +26,8 @@ const STAGES = [
       files: ['src/api.js', 'src/ui.js', 'src/app.js', 'src/character.js'] },
     { id: 'stage3', subject: 'JS Project Stage 3', title: 'Stage 3 — the move to TypeScript',
       files: ['tsconfig.json', 'src/types.ts', 'src/character.ts', 'src/api.ts', 'src/ui.ts', 'src/app.ts'] },
+    { id: 'stage4', subjectPrefix: '2026_rpg-tracker-app_Stage-4', title: 'Stage 4 — a habit tracker',
+      files: ['src/types.ts', 'src/game.ts', 'src/save.ts', 'src/controller.ts', 'src/ui.ts', 'src/app.ts', 'src/api.ts', 'test/game.test.mjs'] },
 ];
 
 function stageData() {
@@ -37,7 +42,9 @@ function stageData() {
         return { sha, short, date, subject };
     });
     const stages = STAGES.map((stage) => {
-        const commit = commits.find((c) => c.subject === stage.subject);
+        const commit = stage.subject
+            ? commits.find((c) => c.subject === stage.subject)
+            : commits.findLast((c) => c.subject.startsWith(stage.subjectPrefix));
         if (!commit) return { ...stage, missing: true };
         const files = stage.files.map((path) => ({ path, code: git('show', `${commit.sha}:${path}`) }));
         // only the blank lines around are removed: the first line keeps its leading space like the others
