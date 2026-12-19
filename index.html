@@ -6,28 +6,131 @@
     <title>RPG Habit Tracker</title>
     <!-- 2026: an empty icon, so the browser does not request /favicon.ico (a 404 in the console) -->
     <link rel="icon" href="data:,">
+    <!-- Stage 4: the page became a tracker. The styles are kept here, in one file with the page, on purpose:
+         there is no build step for CSS yet (stage 5 brings Vite). -->
+    <style>
+        :root { --ink: #1b1740; --dim: #5c577f; --line: #d8d3ee; --bg: #f6f4ff; --card: #fff; --good: #1f8a4c; --bad: #b00020; --gold: #b07d00; }
+        * { box-sizing: border-box; }
+        body { margin: 0; padding: 16px; font: 16px/1.4 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+        main { max-width: 1200px; margin: 0 auto; }
+        h1 { margin: 0 0 12px; font-size: 26px; }
+        h2 { margin: 0 0 8px; font-size: 18px; }
+        .hero { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 24px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+        .hero p { margin: 0; }
+        .hero progress { display: block; width: 100%; height: 10px; margin-top: 4px; }
+        #hp-bar { accent-color: var(--bad); }
+        #xp-bar { accent-color: #6b5bd6; }
+        #status-message { min-height: 1.4em; margin: 12px 0; color: var(--bad); font-weight: 600; }
+        .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; align-items: start; }
+        section { padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+        ul { list-style: none; margin: 0; padding: 0; }
+        form { display: grid; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+        form label { font-size: 14px; color: var(--dim); }
+        form .row { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+        input[type="text"], input[type="number"], input[type="date"] { width: 100%; padding: 6px 8px; font: inherit; border: 1px solid var(--line); border-radius: 6px; }
+        button { padding: 6px 10px; font: inherit; border: 1px solid var(--line); border-radius: 6px; background: #efecff; color: var(--ink); cursor: pointer; }
+        button:disabled { opacity: .5; cursor: default; }
+        button.good { background: #e3f6ea; border-color: #9bd4b0; color: var(--good); font-weight: 700; }
+        button.bad { background: #fde8ec; border-color: #eba5b2; color: var(--bad); font-weight: 700; }
+        button.delete { margin-left: auto; padding: 2px 8px; background: none; color: var(--dim); }
+        :focus-visible { outline: 3px solid #6b5bd6; outline-offset: 2px; }
+        .task { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+        .task .title { font-weight: 600; word-break: break-word; }
+        .done { text-decoration: line-through; color: var(--dim); }
+        .meta { font-size: 13px; color: var(--dim); }
+        .late { color: var(--bad); }
+        .checklist { flex-basis: 100%; padding-left: 28px; font-size: 14px; }
+        .empty { color: var(--dim); font-style: italic; border: 0; }
+        #list-history li { padding: 4px 0; font-size: 14px; border-bottom: 1px solid var(--line); }
+        #list-history .good { color: var(--good); }
+        #list-history .bad { color: var(--bad); }
+        .history { margin-top: 16px; }
+        .about { margin-top: 24px; }
+    </style>
 </head>
 <body>
+<main>
     <h1>Мой Персонаж</h1>
 
-    <div>
-        <p>Уровень: <span id="level-display">1</span></p>
+    <div class="hero" data-testid="hero">
+        <p>Уровень: <span id="level-display" data-testid="level">1</span></p>
+        <p>Здоровье (HP): <span id="hp-display" data-testid="hp">50 / 50</span><progress id="hp-bar" max="50" value="50" aria-label="Здоровье"></progress></p>
         <!-- fix 2026: после span был зашит текст " / 100", а код пишет в span "xp / next" целиком —
              на странице выходило "0 / 100 / 100", на втором уровне "0 / 150 / 100" -->
-        <p>Опыт (XP): <span id="xp-display">0 / 100</span></p>
-    </div>
-
-    <div style="margin-top: 20px;">
-        <button id="btn-good">Сделал полезное дело (+20 XP)</button>
-        <button id="btn-bad">Поддался слабости (-10 XP)</button>
+        <p>Опыт (XP): <span id="xp-display" data-testid="xp">0 / 100</span><progress id="xp-bar" max="100" value="0" aria-label="Опыт"></progress></p>
+        <p>Золото: <span id="gold-display" data-testid="gold">0</span></p>
     </div>
 
     <!-- fix 2026: место для сообщений об ошибках (раньше они были видны только в консоли) -->
-    <p id="status-message" role="status" style="color: #b00020;"></p>
+    <p id="status-message" role="status" data-testid="status"></p>
+
+    <div class="board">
+        <section aria-labelledby="h-habit">
+            <h2 id="h-habit">Привычки</h2>
+            <form id="form-habit" novalidate aria-label="Новая привычка">
+                <input type="text" name="title" maxlength="100" placeholder="Новая привычка" aria-label="Название привычки" data-testid="add-habit-title">
+                <div class="row">
+                    <label><input type="checkbox" name="up" checked> «+»</label>
+                    <label><input type="checkbox" name="down"> «−»</label>
+                    <button type="submit" data-testid="add-habit-submit">Добавить</button>
+                </div>
+            </form>
+            <ul id="list-habit"></ul>
+        </section>
+
+        <section aria-labelledby="h-daily">
+            <h2 id="h-daily">Ежедневки</h2>
+            <form id="form-daily" novalidate aria-label="Новая ежедневка">
+                <input type="text" name="title" maxlength="100" placeholder="Новая ежедневка" aria-label="Название ежедневки" data-testid="add-daily-title">
+                <div class="row" role="group" aria-label="Дни недели">
+                    <label><input type="checkbox" name="day" value="1" checked> Пн</label>
+                    <label><input type="checkbox" name="day" value="2" checked> Вт</label>
+                    <label><input type="checkbox" name="day" value="3" checked> Ср</label>
+                    <label><input type="checkbox" name="day" value="4" checked> Чт</label>
+                    <label><input type="checkbox" name="day" value="5" checked> Пт</label>
+                    <label><input type="checkbox" name="day" value="6" checked> Сб</label>
+                    <label><input type="checkbox" name="day" value="0" checked> Вс</label>
+                </div>
+                <div class="row"><button type="submit" data-testid="add-daily-submit">Добавить</button></div>
+            </form>
+            <ul id="list-daily"></ul>
+        </section>
+
+        <section aria-labelledby="h-todo">
+            <h2 id="h-todo">Задачи</h2>
+            <form id="form-todo" novalidate aria-label="Новая задача">
+                <input type="text" name="title" maxlength="100" placeholder="Новая задача" aria-label="Название задачи" data-testid="add-todo-title">
+                <input type="text" name="checklist" placeholder="Пункты через «;» (необязательно)" aria-label="Пункты списка через точку с запятой" data-testid="add-todo-checklist">
+                <div class="row">
+                    <label>Срок: <input type="date" name="due" data-testid="add-todo-due"></label>
+                    <button type="submit" data-testid="add-todo-submit">Добавить</button>
+                </div>
+            </form>
+            <ul id="list-todo"></ul>
+        </section>
+
+        <section aria-labelledby="h-reward">
+            <h2 id="h-reward">Награды</h2>
+            <form id="form-reward" novalidate aria-label="Новая награда">
+                <input type="text" name="title" maxlength="100" placeholder="Новая награда" aria-label="Название награды" data-testid="add-reward-title">
+                <div class="row">
+                    <label>Цена, золото: <input type="number" name="cost" min="1" max="9999" value="20" data-testid="add-reward-cost"></label>
+                    <button type="submit" data-testid="add-reward-submit">Добавить</button>
+                </div>
+            </form>
+            <ul id="list-reward"></ul>
+        </section>
+    </div>
+
+    <section class="history" aria-labelledby="h-history">
+        <h2 id="h-history">История</h2>
+        <ul id="list-history"></ul>
+    </section>
 
     <!-- 2026: страница с объяснением, как проект рос от JS к TypeScript (собирается npm run site) -->
-    <p style="margin-top: 40px;"><a href="./under-the-hood.html">Как это устроено (JS → TypeScript)</a></p>
+    <p class="about"><a href="./under-the-hood.html">Как это устроено (JS → TypeScript)</a></p>
+</main>
 
-    <script type="module" src="./dist/app.js"></script>
+<script type="module" src="./dist/app.js"></script>
 </body>
 </html>

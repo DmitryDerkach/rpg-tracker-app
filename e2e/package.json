@@ -1,0 +1,20 @@
+{
+  "name": "rpg-tracker-e2e",
+  "version": "1.0.0",
+  "description": "End-to-end tests of the RPG Habit Tracker (Playwright). They start the app themselves, see playwright.config.ts.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "report": "playwright show-report"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0",
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3"
+  }
+}

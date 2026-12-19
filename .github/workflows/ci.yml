@@ -40,8 +40,8 @@ jobs:
         run: |
           out=$(npm run site)
           echo "$out"
-          grep -qF -- "3 stages from git" <<< "$out" || { echo "::error::site/build.mjs did not find the 3 stages in the git history"; exit 1; }
-          for f in index.html under-the-hood.html dist/app.js dist/api.js dist/character.js dist/ui.js dist/types.js; do
+          grep -qF -- "4 stages from git" <<< "$out" || { echo "::error::site/build.mjs did not find the 4 stages in the git history"; exit 1; }
+          for f in index.html under-the-hood.html dist/app.js dist/api.js dist/character.js dist/ui.js dist/types.js dist/game.js dist/controller.js dist/save.js; do
             [ -s "_site/$f" ] || { echo "::error::_site/$f is missing"; exit 1; }
           done
           grep -q '__PAGE_DATA__' _site/under-the-hood.html && { echo "::error::the data placeholder was not replaced"; exit 1; } || true
@@ -55,7 +55,10 @@ jobs:
             echo "GET $path -> ${#body} bytes"
           done
           html=$(curl -fsS http://127.0.0.1:5500/index.html)
-          grep -qF -- '<span id="xp-display">0 / 100</span></p>' <<< "$html" || { echo "::error::index.html: the XP line is wrong"; exit 1; }
+          grep -qF -- '<span id="xp-display" data-testid="xp">0 / 100</span>' <<< "$html" || { echo "::error::index.html: the XP line is wrong"; exit 1; }
+          for form in habit daily todo reward; do
+            grep -qF -- "id=\"form-$form\"" <<< "$html" || { echo "::error::index.html: no form $form"; exit 1; }
+          done
           code=$(curl -s --path-as-is -o /dev/null -w '%{http_code}' 'http://127.0.0.1:5500/../package.json')
           [ "$code" != "200" ] || { echo "::error::the server serves files outside _site"; exit 1; }
 
@@ -64,9 +67,55 @@ jobs:
           status=$(git status --porcelain)
           [ -z "$status" ] || { echo "::error::git status is not clean"; echo "$status"; exit 1; }
 
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the app the tests start (npm start) builds its page from the git history
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/package-lock.json
+
+      - name: Install the app and the tests
+        run: |
+          npm ci
+          npm ci --prefix e2e
+
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+        working-directory: e2e
+
+      - name: Type check the tests
+        run: npm run typecheck
+        working-directory: e2e
+
+      - name: Run the tests (they start `npm start` themselves)
+        run: npx playwright test
+        working-directory: e2e
+
+      - name: Keep the report when something failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          retention-days: 7
+
+      - name: Nothing generated is tracked by git
+        run: |
+          status=$(git status --porcelain)
+          [ -z "$status" ] || { echo "::error::git status is not clean"; echo "$status"; exit 1; }
+
   pages:
     name: Deploy to GitHub Pages
-    needs: test
+    needs: [test, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
